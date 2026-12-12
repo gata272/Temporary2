@@ -24,7 +24,7 @@
     --glass-shadow:0 12px 32px rgb(0 0 0 / .45), 0 2px 8px rgb(0 0 0 / .3); }
 }
 *{box-sizing:border-box}
-html{-webkit-text-size-adjust:100%}
+html{-webkit-text-size-adjust:100%;overflow-x:clip}
 body{margin:0;background:var(--bg);color:var(--ink);
   font-family:-apple-system,BlinkMacSystemFont,"Hiragino Sans","Noto Sans JP",sans-serif;
   line-height:1.7;font-size:16px;-webkit-font-smoothing:antialiased}
@@ -40,17 +40,17 @@ body::before{content:"";position:fixed;inset:0;z-index:0;pointer-events:none;
 .wrap{position:relative;z-index:1;max-width:880px;margin:0 auto;
   padding:40px 24px calc(120px + env(safe-area-inset-bottom))}
 header{padding-bottom:8px}
-h1{font-size:32px;font-weight:600;letter-spacing:-.02em;line-height:1.25;margin:0}
-.lede{color:var(--ink-2);margin:16px 0 0;max-width:38em}
-h2{font-size:17px;font-weight:600;letter-spacing:-.01em;margin:40px 0 8px;
+h1{text-wrap:balance;font-size:32px;font-weight:600;letter-spacing:-.02em;line-height:1.25;margin:0}
+.lede{color:var(--ink-2);margin:16px 0 0;max-width:38em;text-wrap:pretty}
+h2{text-wrap:balance;font-size:17px;font-weight:600;letter-spacing:-.01em;margin:40px 0 8px;
   padding-top:24px;border-top:1px solid var(--line)}
 h2:first-of-type{border-top:none;padding-top:0}
-.note{color:var(--ink-2);font-size:14px;margin:8px 0}
+.note{color:var(--ink-2);font-size:14px;margin:8px 0;text-wrap:pretty}
 label{display:block;font-size:13px;color:var(--ink-2);margin:16px 0 8px}
 input[type=text],textarea,select{
   width:100%;background:var(--surface-2);color:var(--ink);border:1px solid transparent;
-  border-radius:16px;padding:12px 16px;font:inherit;min-height:48px}
-textarea{min-height:180px;line-height:1.75;resize:vertical}
+  border-radius:16px;padding:12px 16px;font:inherit;font-size:16px;min-height:48px}
+textarea{min-height:180px;line-height:1.75;resize:vertical;overscroll-behavior:contain}
 input::placeholder,textarea::placeholder{color:var(--ink-3)}
 textarea:focus,input:focus,select:focus{outline:none;background:var(--surface);
   box-shadow:0 0 0 2px var(--accent)}
@@ -65,7 +65,13 @@ button.primary{background:rgb(199 62 29 / .92);border-color:transparent;color:#f
     inset 0 -1px 0 rgb(0 0 0 / .12)}
 @media (prefers-color-scheme:dark){button.primary{background:rgb(224 90 53 / .92)}}
 button.small{min-height:44px;padding:4px 16px;font-size:14px}
-button:active{transform:scale(.97)}
+button:active:not(:disabled){transform:scale(.97)}
+@media (hover:hover){
+  button:hover:not(:disabled):not(.primary){background:var(--surface-2)}
+  .seg button:hover:not([aria-pressed=true]){background:transparent;color:var(--ink)}
+  .w:hover{background:var(--accent-soft)}
+  .w.selected:hover{background:var(--accent)}
+}
 button:disabled{opacity:.45;cursor:default}
 button:focus-visible,.w:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(104px,1fr));gap:16px 8px;margin:16px 0}
@@ -107,9 +113,10 @@ button:focus-visible,.w:focus-visible{outline:2px solid var(--accent);outline-of
 .badge.other{background:var(--accent-soft);color:var(--accent)}
 .forms{color:var(--ink-2);font-size:13px;font-variant-numeric:tabular-nums}
 .card .grid{display:grid;grid-template-columns:1fr 140px;gap:8px}
+.card .grid label{margin-top:8px}
 .context{font-size:15px;line-height:1.8;color:var(--ink-2);
   border-left:2px solid var(--line);padding-left:16px;margin:8px 0}
-.dict{font-size:14px;margin:8px 0}
+.dict{font-size:14px;margin:8px 0;overscroll-behavior:contain}
 .dict button{display:block;width:100%;text-align:left;margin:4px 0;height:auto;border-radius:16px}
 .hist{border-top:1px solid var(--line);padding:16px 0}
 .hist b{font-size:16px;font-weight:600}
@@ -121,7 +128,9 @@ button:focus-visible,.w:focus-visible{outline:2px solid var(--accent);outline-of
   font-size:14px;opacity:0;pointer-events:none;
   transition:opacity .2s var(--ease), transform .2s var(--ease);
   max-width:90vw;text-align:center}
-.toast.show{opacity:1;transform:translateX(-50%)}
+.toast.show{opacity:1;transform:translateX(-50%);pointer-events:auto}
+.toast button{min-height:44px;margin:-8px -12px -8px 8px;padding:4px 16px;
+  background:transparent;border-color:rgb(255 255 255 / .35);color:#faf8f4;font-weight:600}
 /* Liquid Glass: floating controls only */
 .glass{background:var(--glass-bg);
   -webkit-backdrop-filter:blur(18px) saturate(160%);backdrop-filter:blur(18px) saturate(160%);
@@ -154,7 +163,6 @@ button:focus-visible,.w:focus-visible{outline:2px solid var(--accent);outline-of
 }
 @media (prefers-reduced-motion:reduce){
   button,.w,.toast{transition:none}
-  button:active{transform:none}
   .toast{transform:translateX(-50%)}
 }
 @media (max-width:560px){
@@ -177,14 +185,15 @@ button:focus-visible,.w:focus-visible{outline:2px solid var(--accent);outline-of
 <label for="source">出典名（セクション名になります）</label>
 <input type="text" id="source" placeholder="例: 2026模試 第3問" autocomplete="off">
 <label for="input">英文</label>
-<textarea id="input" placeholder="ここに英文を貼り付け"></textarea>
+<textarea id="input" placeholder="例: Sleep is often treated as a passive state, but..."></textarea>
 <div class="row">
   <button class="primary" id="analyze">本文を表示</button>
-  <button id="sample">サンプル英文</button>
+  <button id="sample">サンプル英文を入れる</button>
   <button id="loadFileBtn">.txtを読み込む</button>
   <input type="file" id="loadFile" accept=".txt,text/plain" hidden>
-  <button id="clearText">消去</button>
+  <button id="clearText">英文を消去</button>
 </div>
+<p class="note">キーボードでは Ctrl / ⌘ + Enter でも本文を表示できます。</p>
 
 <h2>2. 未知語をタップする</h2>
 <div class="row"><div class="seg" role="group" aria-label="タップの動作">
@@ -245,8 +254,8 @@ button:focus-visible,.w:focus-visible{outline:2px solid var(--accent);outline-of
 </div>
 <div class="bottombar glass" id="bottombar">
   <span class="count" id="barCount">カード 0枚</span>
-  <button id="barCsv">CSV</button>
-  <button class="primary" id="barZip">ZIPで書き出す</button>
+  <button id="barCsv">CSVを保存</button>
+  <button class="primary" id="barZip">ZIPを保存</button>
 </div>
 <div class="toast" id="toast" role="status"></div>
 <script>
@@ -537,18 +546,40 @@ let state = {
   history:JSON.parse(localStorage.getItem(LS.history) || "[]"),
   sort:"value"
 };
-function toast(msg){
-  const t = $("toast"); t.textContent = msg; t.classList.add("show");
-  clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove("show"), 2400);
+function toast(msg, action){
+  const t = $("toast"); t.textContent = msg;
+  if (action) {
+    const b = document.createElement("button");
+    b.textContent = action.label;
+    b.addEventListener("click", () => { t.classList.remove("show"); action.run(); });
+    t.appendChild(b);
+  }
+  t.classList.add("show");
+  clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove("show"), action ? 6000 : 2400);
 }
 function saveKnown(){ localStorage.setItem(LS.known, JSON.stringify([...state.known])); renderKnownCount(); }
 function saveHistory(){ localStorage.setItem(LS.history, JSON.stringify(state.history.slice(0,30))); }
+let draftUnsaved = false;
 function saveDraft(){
-  localStorage.setItem(LS.draft, JSON.stringify({
-    text:$("input").value, source:$("source").value,
-    cards:[...state.cards.values()].map(c => ({...c, forms:[...c.forms]}))
-  }));
+  try {
+    localStorage.setItem(LS.draft, JSON.stringify({
+      text:$("input").value, source:$("source").value,
+      cards:[...state.cards.values()].map(c => ({...c, forms:[...c.forms]}))
+    }));
+    draftUnsaved = false;
+  } catch (_) {
+    if (!draftUnsaved) toast("この端末に下書きを保存できませんでした。書き出してから閉じてください");
+    draftUnsaved = true;
+  }
 }
+window.addEventListener("beforeunload", e => {
+  if (!draftUnsaved) return;
+  e.preventDefault(); e.returnValue = "";
+});
+window.addEventListener("pagehide", saveDraft);
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "hidden") saveDraft();
+});
 function esc(s){ return String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
 function sentenceFor(text, lemma){
   for (const s of splitSentences(text)) {
@@ -557,6 +588,11 @@ function sentenceFor(text, lemma){
   return "";
 }
 function analyze(){
+  if (!$("input").value.trim()) {
+    toast("英文を貼ってから「本文を表示」を押してください");
+    $("input").focus();
+    return;
+  }
   state.text = $("input").value;
   state.source = $("source").value.trim();
   renderReader(); renderStats(); renderCards(); saveDraft();
@@ -657,7 +693,11 @@ function renderCards(){
     el.querySelector(".meaning").addEventListener("input", e => { card.meaning = e.target.value; saveDraft(); });
     el.querySelector(".pos").addEventListener("change", e => { card.pos = e.target.value; saveDraft(); });
     el.querySelector(".removeBtn").addEventListener("click", () => {
+      const removed = state.cards.get(lemma);
       state.cards.delete(lemma); renderReader(); renderCards(); saveDraft();
+      toast(`「${lemma}」をカードから外しました`, {label:"元に戻す", run:() => {
+        state.cards.set(lemma, removed); renderReader(); renderCards(); saveDraft();
+      }});
     });
     el.querySelector(".knownBtn").addEventListener("click", () => {
       state.known.add(lemma); state.cards.delete(lemma);
@@ -733,10 +773,10 @@ function renderHistory(){
       <b>${esc(h.source)}</b>
       <span class="note">${new Date(h.createdAt).toLocaleString("ja-JP")} ・ ${h.cards.length}枚</span>
       <div class="row" style="margin-bottom:0">
-        <button class="small" data-act="csv" data-i="${i}">CSV</button>
-        <button class="small" data-act="zip" data-i="${i}">ZIP</button>
+        <button class="small" data-act="csv" data-i="${i}">CSVを保存</button>
+        <button class="small" data-act="zip" data-i="${i}">ZIPを保存</button>
         <button class="small" data-act="load" data-i="${i}">カードに戻す</button>
-        <button class="small" data-act="del" data-i="${i}">削除</button>
+        <button class="small" data-act="del" data-i="${i}">履歴を削除</button>
       </div>
     </div>`).join("");
   box.querySelectorAll("button").forEach(b => b.addEventListener("click", () => {
@@ -744,7 +784,13 @@ function renderHistory(){
     const cards = h.cards.map(c => ({...c, forms:new Set(c.forms)}));
     if (b.dataset.act === "csv") exportCsv(cards, h.source);
     if (b.dataset.act === "zip") exportZip(cards, h.source);
-    if (b.dataset.act === "del") { state.history.splice(Number(b.dataset.i),1); saveHistory(); renderHistory(); }
+    if (b.dataset.act === "del") {
+      const idx = Number(b.dataset.i), removed = state.history[idx];
+      state.history.splice(idx,1); saveHistory(); renderHistory();
+      toast("履歴を削除しました", {label:"元に戻す", run:() => {
+        state.history.splice(idx,0,removed); saveHistory(); renderHistory();
+      }});
+    }
     if (b.dataset.act === "load") {
       state.cards = new Map(cards.map(c => [c.lemma, c]));
       $("source").value = h.source;
@@ -755,7 +801,9 @@ function renderHistory(){
   }));
 }
 function renderKnownCount(){
-  $("knownCount").textContent = `既知語は ${state.known.size} 語たまっています。次回以降の本文では薄く表示され、未知語率から外れます。`;
+  $("knownCount").textContent = state.known.size
+    ? `既知語は ${state.known.size} 語たまっています。次回以降の本文では薄く表示され、未知語率から外れます。`
+    : "まだ既知語はありません。本文で「知っている語にする」を選んで単語をタップすると、次回から薄く表示され、未知語率から外れます。";
 }
 /* events */
 $("analyze").addEventListener("click", analyze);
@@ -763,8 +811,16 @@ $("sample").addEventListener("click", () => {
   $("source").value = SAMPLE.source; $("input").value = SAMPLE.text; analyze();
 });
 $("clearText").addEventListener("click", () => {
+  if (!$("input").value && !state.cards.size) return;
+  const snapshot = {text:$("input").value, source:$("source").value,
+    cards:new Map(state.cards), analyzed:state.text};
   $("input").value = ""; state.text = ""; state.cards.clear();
   renderReader(); renderStats(); renderCards(); saveDraft();
+  toast("英文とカードを消去しました", {label:"元に戻す", run:() => {
+    $("input").value = snapshot.text; $("source").value = snapshot.source;
+    state.text = snapshot.analyzed; state.cards = snapshot.cards;
+    renderReader(); renderStats(); renderCards(); saveDraft();
+  }});
 });
 $("loadFileBtn").addEventListener("click", () => $("loadFile").click());
 $("loadFile").addEventListener("change", async e => {
@@ -857,9 +913,19 @@ $("importKnown").addEventListener("change", async e => {
   toast(`既知語を ${added} 語追加しました`);
 });
 $("clearKnown").addEventListener("click", () => {
-  if (!confirm("既知語リストを全て消しますか？")) return;
+  if (!state.known.size) { toast("既知語はまだありません"); return; }
+  const snapshot = new Set(state.known);
   state.known.clear(); saveKnown(); renderReader(); renderStats();
+  toast(`既知語 ${snapshot.size} 語を消去しました`, {label:"元に戻す", run:() => {
+    state.known = snapshot; saveKnown(); renderReader(); renderStats();
+  }});
 });
+for (const id of ["input","source"]) {
+  $(id).addEventListener("keydown", e => {
+    if (e.isComposing || e.keyCode === 229) return;
+    if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); analyze(); }
+  });
+}
 $("input").addEventListener("input", saveDraft);
 $("source").addEventListener("input", saveDraft);
 /* restore draft */
