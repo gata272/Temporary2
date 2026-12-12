@@ -27,10 +27,6 @@ enum DocStore {
         try? data.write(to: url(name), options: .atomic)
     }
 
-    static func remove(_ name: String) {
-        try? FileManager.default.removeItem(at: url(name))
-    }
-
     /// 一時ファイルに書き出して共有シートへ渡すための URL を作る。
     static func tempFile(name: String, data: Data) -> URL? {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent(name)
@@ -40,13 +36,6 @@ enum DocStore {
         } catch {
             return nil
         }
-    }
-
-    static func encodeJSON<T: Encodable>(_ value: T) -> Data? {
-        let encoder = JSONEncoder()
-        encoder.dateEncodingStrategy = .iso8601
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        return try? encoder.encode(value)
     }
 }
 
@@ -73,11 +62,4 @@ func csvField(_ s: String) -> String {
         return "\"" + s.replacingOccurrences(of: "\"", with: "\"\"") + "\""
     }
     return s
-}
-
-/// セキュリティスコープ付き URL から Data を読む。
-func readScopedData(_ url: URL) throws -> Data {
-    let scoped = url.startAccessingSecurityScopedResource()
-    defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-    return try Data(contentsOf: url)
 }

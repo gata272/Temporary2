@@ -244,6 +244,14 @@ struct MiningView: View {
     @EnvironmentObject private var store: MiningStore
     @State private var mode: Mode = .unknown
     @State private var shareItem: ShareItem? = nil
+    @State private var emphasizeUnknown = false
+    @State private var timerStart: Date? = nil
+    @State private var timerResult: String? = nil
+    @State private var lastDeleted: (card: MiningCard, index: Int)? = nil
+    @State private var undoTask: Task<Void, Never>? = nil
+    @State private var exportFailed = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ScaledMetric(relativeTo: .body) private var chipHitHeight: CGFloat = 44
 
     enum Mode: String, CaseIterable {
         case unknown = "未知語を選ぶ"
@@ -262,18 +270,14 @@ struct MiningView: View {
             }
             .background(Theme.pageBackground)
             .navigationTitle("長文マイニング")
-            .toolbar {
-                ToolbarItem(placement: .primaryAction) {
-                    Button {
-                        exportCSV()
-                    } label: {
-                        Label("CSV書き出し", systemImage: "square.and.arrow.up")
-                    }
-                    .disabled(store.cards.isEmpty)
-                }
-            }
+            .overlay(alignment: .bottom) { undoBar }
             .sheet(item: $shareItem) { item in
                 ShareSheet(items: [item.url])
+            }
+            .alert("CSVを書き出せませんでした", isPresented: $exportFailed) {
+                Button("閉じる", role: .cancel) {}
+            } message: {
+                Text("空き容量を確かめて、もう一度「正誤トレーナー用CSVを書き出す」を押してください。カードはそのまま残っています。")
             }
         }
     }
@@ -284,7 +288,19 @@ struct MiningView: View {
                          detail: store.text.isEmpty ? nil : "\(tokens.count)語")
             TextEditor(text: $store.text)
                 .scrollContentBackground(.hidden)
+                .font(.body)
+                .lineSpacing(4)
                 .frame(minHeight: 140)
+                .overlay(alignment: .topLeading) {
+                    if store.text.isEmpty {
+                        Text("長文を貼り付けると、下に単語ごとの本文が出ます。知らない単語をタップしてカードにできます。")
+                            .font(.body)
+                            .foregroundStyle(.secondary)
+                            .padding(.top, Theme.spaceS)
+                            .padding(.leading, 5)
+                            .allowsHitTesting(false)
+                    }
+                }
                 .padding(Theme.spaceS)
                 .background(Theme.cardBackground)
                 .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
@@ -305,12 +321,61 @@ struct MiningView: View {
                  : "知っている単語をタップすると薄く表示され、次回からも覚えています。")
                 .font(.caption)
                 .foregroundStyle(.secondary)
+            timerRow
         }
+    }
+
+    /// 読解タイマー。読み始める前に開始し、読み終わったら止めるとwpmが出る。
+    private var timerRow: some View {
+        HStack(spacing: Theme.spaceM) {
+            if let start = timerStart {
+                TimelineView(.periodic(from: start, by: 1)) { context in
+                    Text(elapsedText(from: start, to: context.date))
+                        .font(.body.monospacedDigit())
+                }
+                Button("読み終わった") { finishTimer(start: start) }
+                    .buttonStyle(.bordered)
+                    .tint(Theme.accent)
+            } else {
+                Button {
+                    timerResult = nil
+                    timerStart = Date()
+                } label: {
+                    Label("読解タイマーを開始", systemImage: "timer")
+                }
+                .buttonStyle(.bordered)
+                .tint(Theme.accent)
+                .disabled(tokens.isEmpty)
+                if let timerResult {
+                    Text(timerResult)
+                        .font(.subheadline.monospacedDigit())
+                        .foregroundStyle(.secondary)
+                }
+            }
+            Spacer()
+        }
+        .frame(minHeight: 44)
+    }
+
+    private func elapsedText(from start: Date, to end: Date) -> String {
+        let seconds = max(0, Int(end.timeIntervalSince(start)))
+        return String(format: "%d:%02d", seconds / 60, seconds % 60)
+    }
+
+    private func finishTimer(start: Date) {
+        let seconds = Date().timeIntervalSince(start)
+        timerStart = nil
+        guard seconds >= 5, !tokens.isEmpty else {
+            timerResult = "5秒以上読んでから止めると、速さが出ます"
+            return
+        }
+        let wpm = Int((Double(tokens.count) / seconds * 60).rounded())
+        timerResult = "\(elapsedText(from: start, to: Date()))で\(tokens.count)語、\(wpm) wpm"
     }
 
     private var wordSection: some View {
         VStack(alignment: .leading, spacing: Theme.spaceS) {
-            SectionLabel(title: "本文", detail: "未知語 \(store.cards.count) / 既知語 \(store.knownWords.count)")
+            SectionLabel(title: "本文", detail: "カード\(store.cards.count)枚、既知語\(store.knownWords.count)語")
             FlowLayout(spacing: 6) {
                 ForEach(Array(tokens.enumerated()), id: \.offset) { _, token in
                     wordChip(token)
@@ -323,6 +388,10 @@ struct MiningView: View {
                 RoundedRectangle(cornerRadius: 12, style: .continuous)
                     .strokeBorder(Theme.line, lineWidth: 1)
             )
+            Toggle("未知語を際立たせる", isOn: $emphasizeUnknown)
+                .font(.subheadline)
+                .tint(Theme.accent)
+                .frame(minHeight: 44)
         }
     }
 
@@ -330,54 +399,73 @@ struct MiningView: View {
         let lemma = Lemmatizer.lemma(of: token.word)
         let isSelected = store.selectedLemmas.contains(lemma)
         let isKnown = store.knownWords.contains(lemma)
+        let isUnknown = !isSelected && !isKnown
         return Button {
-            switch mode {
-            case .unknown: store.toggle(word: token.word, sentence: token.sentence)
-            case .known: store.toggleKnown(word: token.word)
+            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) {
+                switch mode {
+                case .unknown: store.toggle(word: token.word, sentence: token.sentence)
+                case .known: store.toggleKnown(word: token.word)
+                }
             }
         } label: {
             Text(token.word)
-                .font(.body)
+                .font(.body.weight(emphasizeUnknown && isUnknown ? .semibold : .regular))
                 .padding(.horizontal, 6)
                 .padding(.vertical, 3)
-                .foregroundStyle(isSelected ? Color.white : (isKnown ? Color.secondary.opacity(0.55) : Color.primary))
+                .foregroundStyle(isSelected ? Color.white
+                                 : isKnown ? Color.secondary.opacity(emphasizeUnknown ? 0.35 : 0.55)
+                                 : Color.primary)
                 .background(isSelected ? Theme.accent : Color.clear)
                 .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                .frame(minHeight: chipHitHeight)
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .accessibilityLabel(isSelected ? "\(token.word)、カードに入っています"
+                            : isKnown ? "\(token.word)、既知語" : token.word)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 
     private var cardSection: some View {
         VStack(alignment: .leading, spacing: Theme.spaceS) {
             SectionLabel(title: "カード", detail: "\(store.cards.count)枚")
+            Text("意味は空欄でも書き出せます。原形が違うときは見出しを直してください。")
+                .font(.caption)
+                .foregroundStyle(.secondary)
             HStack(spacing: Theme.spaceS) {
                 Text("セクション名").font(.subheadline).foregroundStyle(.secondary)
-                TextField("セクション名", text: $store.section)
+                TextField("例: 12月12日の長文", text: $store.section)
                     .textFieldStyle(.roundedBorder)
+                    .frame(minHeight: 44)
             }
             ForEach($store.cards) { $card in
                 Card {
                     VStack(alignment: .leading, spacing: Theme.spaceS) {
                         HStack(alignment: .firstTextBaseline) {
                             TextField("原形", text: $card.lemma)
-                                .font(.headline)
+                                .font(.title3.weight(.semibold))
                                 .autocorrectionDisabled()
                                 .textInputAutocapitalization(.never)
                             Spacer()
                             Button(role: .destructive) {
-                                store.cards.removeAll { $0.id == card.id }
+                                deleteCard(id: card.id)
                             } label: {
                                 Image(systemName: "trash")
+                                    .frame(width: 44, height: 44)
+                                    .contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)
                             .foregroundStyle(.secondary)
+                            .accessibilityLabel("\(card.lemma)のカードを削除")
                         }
-                        TextField("意味（空欄でも書き出せます）", text: $card.meaning)
+                        TextField("意味の例: 〜を弱める", text: $card.meaning)
                             .textFieldStyle(.roundedBorder)
                         if !card.context.isEmpty {
                             Text(card.context)
                                 .font(.caption)
+                                .lineSpacing(3)
                                 .foregroundStyle(.secondary)
+                                .textSelection(.enabled)
                         }
                     }
                 }
@@ -386,10 +474,59 @@ struct MiningView: View {
                 exportCSV()
             } label: {
                 Label("正誤トレーナー用CSVを書き出す", systemImage: "square.and.arrow.up")
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 4)
+                    .frame(maxWidth: .infinity, minHeight: 44)
             }
             .primaryButton()
+        }
+    }
+
+    /// 削除は確認ダイアログではなく、取り消しで戻せる形にする。
+    @ViewBuilder
+    private var undoBar: some View {
+        if let lastDeleted {
+            HStack(spacing: Theme.spaceM) {
+                Text("「\(lastDeleted.card.lemma)」のカードを削除しました")
+                    .font(.subheadline)
+                    .lineLimit(1)
+                Button("取り消す") { restoreDeleted() }
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(Theme.accent)
+                    .frame(minHeight: 44)
+            }
+            .padding(.horizontal, Theme.spaceM)
+            .background(Theme.cardBackground)
+            .clipShape(Capsule())
+            .overlay(Capsule().strokeBorder(Theme.line, lineWidth: 1))
+            .padding(.horizontal, Theme.spaceM)
+            .padding(.bottom, Theme.spaceS)
+            .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
+        }
+    }
+
+    private func deleteCard(id: String) {
+        guard let index = store.cards.firstIndex(where: { $0.id == id }) else { return }
+        let removed = store.cards[index]
+        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) {
+            store.cards.remove(at: index)
+            lastDeleted = (card: removed, index: index)
+        }
+        undoTask?.cancel()
+        undoTask = Task {
+            try? await Task.sleep(nanoseconds: 6_000_000_000)
+            guard !Task.isCancelled else { return }
+            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.15)) {
+                lastDeleted = nil
+            }
+        }
+    }
+
+    private func restoreDeleted() {
+        guard let lastDeleted else { return }
+        undoTask?.cancel()
+        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) {
+            store.cards.insert(lastDeleted.card,
+                               at: min(lastDeleted.index, store.cards.count))
+            self.lastDeleted = nil
         }
     }
 
@@ -398,6 +535,8 @@ struct MiningView: View {
         if let url = DocStore.tempFile(name: "seigo-\(store.section).csv",
                                        data: Data(csv.utf8)) {
             shareItem = ShareItem(url: url)
+        } else {
+            exportFailed = true
         }
     }
 

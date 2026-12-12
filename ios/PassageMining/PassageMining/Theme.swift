@@ -5,7 +5,6 @@ import UIKit
 /// 紙色の背景、墨色の文字、強い色は朱色1色のみ。余白は 8 / 16 / 24。
 enum Theme {
     static let accent = Color(red: 0.780, green: 0.243, blue: 0.114) // 朱色
-    static let accentSoft = accent.opacity(0.12)
 
     static let spaceS: CGFloat = 8
     static let spaceM: CGFloat = 16
@@ -51,51 +50,9 @@ struct SectionLabel: View {
             Text(title).font(.subheadline.weight(.semibold))
             Spacer()
             if let detail {
-                Text(detail).font(.caption).foregroundStyle(.secondary)
+                Text(detail).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
             }
         }
-    }
-}
-
-/// ラベルと値を左右に並べる行。
-struct InfoRow: View {
-    let label: String
-    let value: String
-
-    var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: Theme.spaceM) {
-            Text(label).foregroundStyle(.secondary)
-            Spacer()
-            Text(value)
-                .multilineTextAlignment(.trailing)
-                .textSelection(.enabled)
-        }
-        .font(.subheadline)
-    }
-}
-
-enum Format {
-    static func bytes(_ n: Int) -> String {
-        ByteCountFormatter.string(fromByteCount: Int64(n), countStyle: .file)
-    }
-
-    static let dateOnly: DateFormatter = {
-        let f = DateFormatter()
-        f.locale = Locale(identifier: "ja_JP")
-        f.dateFormat = "yyyy年M月d日(E)"
-        return f
-    }()
-
-    static let dayKey: DateFormatter = {
-        let f = DateFormatter()
-        f.locale = Locale(identifier: "en_US_POSIX")
-        f.timeZone = TimeZone(identifier: "Asia/Tokyo")
-        f.dateFormat = "yyyy-MM-dd"
-        return f
-    }()
-
-    static func percent(_ ratio: Double) -> String {
-        String(format: "%.1f%%", ratio * 100)
     }
 }
 
