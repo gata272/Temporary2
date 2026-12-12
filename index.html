@@ -1,0 +1,786 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>長文マイニング — 仮設工房</title>
+<meta name="description" content="英文長文から未知語をタップで集め、正誤トレーナー用カードCSV/ZIPに書き出す。">
+<style>
+:root{
+  --bg:#faf8f4; --surface:#ffffff; --ink:#1c1a17; --muted:#6f6a61;
+  --line:#e3ded3; --accent:#c73e1d; --accent-soft:#f7e3dc;
+  --academic:#8a5a12; --academic-soft:#f4ead2; --other-soft:#e9e6dd;
+}
+@media (prefers-color-scheme:dark){
+  :root{ --bg:#16140f; --surface:#201d17; --ink:#f0ece2; --muted:#a39c8d;
+    --line:#37332a; --accent:#e05a35; --accent-soft:#3d2119;
+    --academic:#d9a84e; --academic-soft:#332a18; --other-soft:#2b2820; }
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);
+  font-family:-apple-system,BlinkMacSystemFont,"Hiragino Sans","Noto Sans JP",sans-serif;
+  line-height:1.7;font-size:16px}
+.wrap{max-width:880px;margin:0 auto;padding:40px 24px 120px}
+header{border-bottom:2px solid var(--ink);padding-bottom:24px}
+.kicker{font-size:12px;letter-spacing:.18em;color:var(--muted);margin:0 0 8px}
+h1{font-size:34px;line-height:1.25;margin:0}
+.lede{color:var(--muted);margin:16px 0 0;max-width:38em}
+h2{font-size:19px;margin:40px 0 8px;padding-top:24px;border-top:1px solid var(--line)}
+h2:first-of-type{border-top:none;padding-top:0}
+.note{color:var(--muted);font-size:14px;margin:8px 0}
+label{display:block;font-size:13px;color:var(--muted);margin:16px 0 8px}
+input[type=text],textarea,select{
+  width:100%;background:var(--surface);color:var(--ink);border:1px solid var(--line);
+  border-radius:8px;padding:12px 16px;font:inherit;min-height:44px}
+textarea{min-height:180px;line-height:1.7;resize:vertical}
+textarea:focus,input:focus,select:focus{outline:2px solid var(--accent);outline-offset:1px}
+.row{display:flex;flex-wrap:wrap;gap:8px;margin:16px 0;align-items:center}
+button{font:inherit;min-height:44px;padding:8px 16px;border-radius:8px;cursor:pointer;
+  border:1px solid var(--ink);background:var(--surface);color:var(--ink)}
+button.primary{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}
+button.small{min-height:44px;padding:4px 12px;font-size:14px}
+button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+button:disabled{opacity:.45;cursor:default}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px;margin:16px 0}
+.stat{border:1px solid var(--line);border-radius:8px;padding:8px 16px;background:var(--surface)}
+.stat b{display:block;font-size:22px;line-height:1.4}
+.stat span{font-size:12px;color:var(--muted)}
+.legend{display:flex;flex-wrap:wrap;gap:8px 16px;font-size:13px;color:var(--muted);margin:8px 0}
+.legend i{display:inline-block;width:14px;height:14px;border-radius:3px;vertical-align:-2px;margin-right:4px;border:1px solid var(--line)}
+#reader{background:var(--surface);border:1px solid var(--line);border-radius:8px;
+  padding:24px;font-size:18px;line-height:2.05;white-space:pre-wrap;word-break:break-word}
+#reader:empty::before{content:"英文を貼って「本文を表示」を押すと、ここに単語ごとにタップできる形で出ます。";color:var(--muted);font-size:15px}
+.w{cursor:pointer;border-radius:4px;padding:2px 1px;border-bottom:2px solid transparent}
+.w.academic{background:var(--academic-soft);border-bottom-color:var(--academic)}
+.w.other{background:var(--other-soft)}
+.w.known{opacity:.42;background:none;border-bottom-color:transparent}
+.w.selected{background:var(--accent);color:#fff;border-bottom-color:var(--accent)}
+.card{border:1px solid var(--line);border-radius:8px;background:var(--surface);
+  padding:16px;margin:8px 0}
+.card-head{display:flex;flex-wrap:wrap;gap:8px;align-items:baseline}
+.card-head .lemma{font-size:22px;font-weight:700}
+.badge{font-size:11px;border:1px solid var(--line);border-radius:999px;padding:1px 10px;color:var(--muted)}
+.badge.academic{color:var(--academic);border-color:var(--academic)}
+.badge.other{color:var(--accent);border-color:var(--accent)}
+.forms{color:var(--muted);font-size:13px}
+.card .grid{display:grid;grid-template-columns:1fr 140px;gap:8px}
+.card textarea{min-height:64px}
+.context{font-size:14px;color:var(--muted);border-left:3px solid var(--line);padding-left:16px;margin:8px 0}
+.dict{font-size:14px;margin:8px 0}
+.dict button{display:block;width:100%;text-align:left;margin:4px 0;height:auto}
+.hist{border-bottom:1px solid var(--line);padding:16px 0}
+.hist b{font-size:16px}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);
+  background:var(--ink);color:var(--bg);padding:8px 24px;border-radius:999px;
+  font-size:14px;opacity:0;pointer-events:none;transition:opacity .2s;max-width:90vw;text-align:center}
+.toast.show{opacity:1}
+/* Liquid Glass: floating controls only */
+body::before{content:"";position:fixed;width:420px;height:420px;border-radius:50%;
+  background:var(--accent-soft);opacity:.55;filter:blur(90px);
+  top:-180px;right:-140px;pointer-events:none;z-index:0}
+.wrap{position:relative;z-index:1}
+.glass{background:color-mix(in srgb, var(--surface) 62%, transparent);
+  -webkit-backdrop-filter:blur(18px) saturate(160%);backdrop-filter:blur(18px) saturate(160%);
+  border:1px solid color-mix(in srgb, var(--ink) 14%, transparent);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.5), 0 12px 32px rgba(0,0,0,.14)}
+.seg{display:inline-flex;gap:4px;padding:4px;border-radius:999px}
+.seg button{border:none;background:transparent;border-radius:999px;min-height:44px}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.bottombar{position:fixed;left:50%;transform:translateX(-50%);
+  bottom:calc(16px + env(safe-area-inset-bottom));z-index:10;
+  display:flex;align-items:center;gap:16px;padding:8px 8px 8px 24px;border-radius:28px;
+  max-width:calc(100vw - 32px)}
+.bottombar .count{font-variant-numeric:tabular-nums;white-space:nowrap;font-size:14px}
+.bottombar button{border-radius:20px}
+.stat b{font-variant-numeric:tabular-nums}
+button{transition:transform .18s ease, background .18s ease}
+button:active{transform:scale(.97)}
+.w{transition:background .15s ease}
+@media (prefers-reduced-motion:reduce){
+  button,.w,.toast{transition:none}
+  button:active{transform:none}
+}
+@media (max-width:560px){
+  .wrap{padding:24px 16px 48px} h1{font-size:28px}
+  #reader{padding:16px;font-size:17px}
+  .card .grid{grid-template-columns:1fr}
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <h1>長文マイニング</h1>
+  <p class="lede">長文演習で出会った未知語をタップで集め、文脈つきの暗記カードにして正誤トレーナーへ渡します。訳は手入力が基本で、オンライン辞書は補助です。データはこの端末の中だけに保存されます。</p>
+</header>
+
+<h2>1. 英文を入れる</h2>
+<label for="source">出典名（セクション名になります）</label>
+<input type="text" id="source" placeholder="例: 2026模試 第3問" autocomplete="off">
+<label for="input">英文</label>
+<textarea id="input" placeholder="ここに英文を貼り付け"></textarea>
+<div class="row">
+  <button class="primary" id="analyze">本文を表示</button>
+  <button id="sample">サンプル英文</button>
+  <button id="loadFileBtn">.txtを読み込む</button>
+  <input type="file" id="loadFile" accept=".txt,text/plain" hidden>
+  <button id="clearText">消去</button>
+</div>
+
+<h2>2. 未知語をタップする</h2>
+<div class="row"><div class="seg glass" role="group" aria-label="タップの動作">
+  <button id="modeCard" aria-pressed="true">カードに追加</button>
+  <button id="modeKnown" aria-pressed="false">知っている語にする</button>
+</div></div>
+<div class="stats" id="stats"></div>
+<div class="legend">
+  <span><i style="background:var(--surface)"></i>基礎語</span>
+  <span><i style="background:var(--academic-soft)"></i>学術語（覚える価値が高い）</span>
+  <span><i style="background:var(--other-soft)"></i>それ以外</span>
+  <span><i style="background:var(--accent)"></i>選択中</span>
+  <span>薄い表示＝既知マーク済み</span>
+</div>
+<div id="reader" aria-label="本文"></div>
+<p class="note" id="coverageNote"></p>
+
+<h2>3. カードを仕上げる</h2>
+<div class="row">
+  <label for="sort" style="margin:0">並び順</label>
+  <select id="sort" style="width:auto">
+    <option value="value">覚える価値が高い順</option>
+    <option value="order">本文に出た順</option>
+    <option value="alpha">アルファベット順</option>
+  </select>
+  <span class="note" id="cardCount"></span>
+</div>
+<div id="cards"></div>
+
+<h2>4. 書き出す</h2>
+<p class="note">正誤トレーナー形式（番号,表面,裏面,解説,セクション）で書き出します。解説には文脈の文と品詞が入ります。</p>
+<div class="row">
+  <button class="primary" id="exportCsv">CSVを保存</button>
+  <button id="exportZip">セクション付きZIPを保存</button>
+  <button id="copyList">単語リストをコピー</button>
+  <button id="saveHistory">履歴に保存</button>
+</div>
+
+<h2>既知語リスト</h2>
+<p class="note" id="knownCount"></p>
+<div class="row">
+  <button id="exportKnown">既知語を書き出す</button>
+  <button id="importKnownBtn">既知語を読み込む</button>
+  <input type="file" id="importKnown" accept=".txt,.json,text/plain,application/json" hidden>
+  <button id="clearKnown">既知語を全消去</button>
+</div>
+
+<h2>履歴</h2>
+<div id="history"><p class="note">まだありません。書き出すか「履歴に保存」を押すと残ります。</p></div>
+
+<p class="note" style="margin-top:40px">頻度帯は自前の基礎語・学術語リストによる目安です。辞書候補は dictionaryapi.dev（英語の定義）から取得します。オフラインでも辞書以外の全機能が使えます。</p>
+</div>
+<div class="bottombar glass" id="bottombar">
+  <span class="count" id="barCount">カード 0枚</span>
+  <button id="barCsv">CSV</button>
+  <button class="primary" id="barZip">ZIPで書き出す</button>
+</div>
+<div class="toast" id="toast" role="status"></div>
+<script>
+"use strict";
+/* ===== CORE START (node test extraction) ===== */
+const BASIC_WORDS = ("the of and a an in to is you that it he was for on are as with his they i at be this have from or one had by word but not what all were we when your can said there use each which she do how their if will up other about out many then them these so some her would make like him into time has look two more write go see number no way could people my than first water been call who oil its now find long down day did get come made may part over new sound take only little work know place year live me back give most very after thing our just name good sentence man think say great where help through much before line right too mean old any same tell boy follow came want show also around form three small set put end does another well large must big even such because turn here why ask went men read need land different home us move try kind hand picture again change off play spell air away animal house point page letter mother answer found study still learn should world high every near add food between own below country plant last school father keep tree never start city earth eye light thought head under story saw left few while along might close something seem next hard open example begin life always those both paper together got group often run " +
+"be have do say get make go know take see come think look want give use find tell work call try ask need feel become leave put mean keep let begin seem help talk turn start show hear play run move live bring happen write sit stand lose pay meet include continue set learn change lead understand watch follow stop create speak read allow add spend grow open walk win teach offer remember consider appear buy wait serve die send expect build stay fall cut reach kill remain suggest raise pass sell require report decide pull return explain hope develop carry break receive agree support hit produce eat cover catch draw choose cause point listen realize place close involve increase represent fill check produce " +
+"good new first last long great little own other old right big high different small large next early young important few public bad same able human local sure free true whole special easy clear recent certain personal open red difficult available likely short single medical current wrong private past foreign fine common poor natural significant similar hot dead central happy serious ready simple left physical general period basic cold complete dark various entire close fine " +
+"time year people way day man thing woman life child world school state family student group country problem hand part place case week company system program question work government number night point home water room mother area money story fact month lot right study book eye job word business issue side kind head house service friend father power hour game line end member law car city community name team minute idea body information back parent face others level office door health person art war history party result change morning reason research girl boy moment air teacher force education love human nature table price policy product sense nation plan college interest death experience effect use class control care field development role effort rate heart drug show leader light voice wife whole police mind finally price report son view relationship town road drive arm true federal break difference value building action full model join season society tax director early position player agree especially record pick wear paper space ground form event official matter everyone center couple site end project hit base activity star table need court produce eat American teach oil situation cost industry figure street image itself phone either data cover quite picture clear practice piece land recent product doctor wall patient worker news test movie certain north love personal open support simply body ever single rule pick daughter administration type tonight bag fear foreign employee writer mouth parent " +
+"about above across after against along among around because before below between beyond during however inside into like near off often once only onto out outside over perhaps quite rather since through together toward under until upon within without according almost already also although always another anyone anything anyway around become behind besides between certainly clearly exactly finally generally however indeed instead likely mainly meanwhile moreover mostly nearly never nevertheless next obviously often perhaps probably rather recently really simply sometimes soon still therefore thus today together tomorrow tonight usually yesterday " +
+"accept afraid alone ancient annual apply army article attack attract average ball bar bay beat behave belong beside better bit blind blow boil border bottle bowl brave breathe broad brush burn butter cable calm cancer captain careful cast cease century chapter chase chest choice citizen clean client cloth coach coffee color command compare computer conduct confuse constant contain contract copy cotton county craft credit criteria crucial cup cycle dance dear declare defend delay depend design destroy devote differ dirt discuss display dog dozen dream drink due duty ease edge elbow element embrace empty enemy enough equal essay estimate evil exchange exist export extend fair familiar farm fat feather feed festival fight final fire fit flame flavor float flow fold forget former frame fresh fruit function further gap gather ghost glad glove god grab grain grasp gray grin guess guilty hair handle harvest hazard height hello hero hill hold holy horn host humor husband identify imagine impact impose incident indicate inflation ingredient input insist instrument intend international introduce investigate item jam jet journal juice jury king knock lack lamp language late launch lazy lean legal length lesson lid link list loan lonely loud lunch mad mail male manner mark married match mayor mechanism mention merely method mile minimum mirror mix mom moral mouse muscle myself narrow negotiate nerve network noble none normal note novel nut obtain occupy officer olympic opinion option ordinary ourselves output owe pack pair pan parade partly passenger pause peanut pepper percent permit phase pie pine pitch plastic please plus poet pollution popular pose post potential powder pray premise present pretend pride principal privacy proceed profile promise prospect prove publish pure qualify quick quote rail rank raw realm recipe recommend reflect region regulate relation release remark remove replace rescue resist resort response restore retire reward rid ring risk roll rope row rush sail salt sand scale scenario scholar score sea secret secure seize separate settle sex shame sharp shift shock shop shower sigh significance silk sing sister skill slice slim smart smoke snow social soil solid sophisticated soup spare sphere spirit spot square staff stake station steel step stomach store strategic strength strike stroke studio submit sudden suit supply surgery survey swear swim symptom talent tap taste technical telephone temple tension terrible theater thick third threat ticket till tip toe tongue topic tough toy tradition train transport treaty trick troop trunk tumor twice ultimate uncle unique universe unlike upper useful vacation van vehicle versus victim village virtually vision volume vs wake wash weak web welcome whale whereas whom wind wing wire wish wonder worried wrap yeah yet cat sleep brain memory ").split(/\s+/);
+const ACADEMIC_WORDS = ("abandon absorb abstract academy access accompany accumulate accurate achieve acknowledge acquire adapt adequate adjust administer adult advance advantage advocate affect aggregate aid albeit allocate alter alternative ambiguous amend analogous analyse analysis annual anticipate apparent appendix apply appreciate approach appropriate approximate arbitrary area aspect assemble assess assign assist assume assure attach attain attempt attribute author authority automatic available aware behalf benefit bias bond brief bulk capable capacity category cease challenge channel chapter chart chemical circumstance cite civil clarify classic clause code coherent coincide collapse colleague commence comment commission commit commodity communicate community compatible compile complement complex component compound comprehensive comprise compute conceive concentrate concept conclude concurrent consolidate conduct confer confirm conflict conform consent consequent consistent constant constitute constrain construct consult consume contact contemporary context contract contradict contrary contrast contribute controversy convene convert cooperate coordinate core corporate correct correlate correspond couple create criterion crucial culture currency current cycle data debate decade decline deduce define definite demonstrate denote dense deny derive design despite detect deviate device devote differentiate dimension diminish discrete discriminate display distinct distribute diverse document domain dominate draft drama duration dynamic economy edit element eliminate emerge emphasis empirical enable encounter energy enforce enhance enormous ensure entity environment equate equip equivalent error establish estate estimate ethic ethnic evaluate eventual evident evolve exceed exclude exhibit expand expert explicit exploit export expose external extract facilitate factor feature federal fee file final finance finite firm fiscal flexible fluctuate focus format formula formulate forthcoming foundation framework function fundamental furthermore generate generation global grade grant guarantee guideline hence hierarchy highlight hypothesis identical identify ideology ignorant illustrate image imitate immediate immigrant impact implement implication implicit imply impose incentive incidence incline income incorporate index indicate individual induce inevitable infer infrastructure inherent inhibit initial initiate injure innovate input insert insight insist inspect inspire instance institute instruct integral integrate integrity intelligence intense interact intermediate internal interpret interval intervene intrinsic invest investigate invoke involve isolate issue item journal justify label labour layer lecture legal legislate levy liberal licence likewise limit link locate logic maintain major manipulate manual margin mature maximum mechanism media mediate medical medium mental method migrate minimum minor mode modify monitor motive mutual negate network neutral nevertheless notion notwithstanding nuclear objective obtain obvious occupy occur odd offset ongoing option orient outcome output overall overlap overseas panel paradigm paragraph parallel parameter participate partner passive perceive percent persist perspective phase phenomenon philosophy physical plus policy portion pose positive potential practitioner precede precise predict predominant preliminary premise premium preserve previous primary prime principal principle prior priority proceed process professional prohibit project promote prompt proof proportion prospect protocol psychology publication publish purchase pursue qualitative quote radical random range ratio rational react recover refine regime region register regulate reinforce reject relax release relevant relocate rely remain remove require research reside resist resolve resource respond restore restrict retain reveal revenue reverse revise revolution rigid role route scenario schedule scheme scope section sector secure seek segment select sequence series shift significant similar simulate site so-called sole somewhat source spatial specific sphere stable statistic status straightforward strategy stress structure style submit subsequent subsidy substitute successor sufficient sum summary supplement survey survive sustain symbol symptom tape target task team technical technique technology temporary tense terminal text theme theory thereby thesis topic trace tradition transfer transform transit transmit transport trend trigger ultimate undergo undertake uniform unify unique vehicle version via violate virtual visible vision visual volume voluntary welfare whereas whereby widespread").split(/\s+/);
+const BASIC_SET = new Set(BASIC_WORDS);
+const ACADEMIC_SET = new Set(ACADEMIC_WORDS);
+const IRREGULAR = {
+  am:"be",is:"be",are:"be",was:"be",were:"be",been:"be",being:"be",
+  has:"have",had:"have",does:"do",did:"do",done:"do",goes:"go",went:"go",gone:"go",
+  children:"child",men:"man",women:"woman",people:"person",feet:"foot",teeth:"tooth",
+  geese:"goose",mice:"mouse",oxen:"ox",data:"datum",criteria:"criterion",phenomena:"phenomenon",
+  analyses:"analysis",diagnoses:"diagnosis",theses:"thesis",crises:"crisis",indices:"index",
+  matrices:"matrix",vertices:"vertex",bacteria:"bacterium",fungi:"fungus",nuclei:"nucleus",
+  stimuli:"stimulus",syllabi:"syllabus",foci:"focus",appendices:"appendix",
+  better:"good",best:"good",worse:"bad",worst:"bad",more:"much",most:"much",less:"little",least:"little",
+  brought:"bring",bought:"buy",caught:"catch",taught:"teach",thought:"think",sought:"seek",
+  fought:"fight",sold:"sell",told:"tell",found:"find",left:"leave",felt:"feel",kept:"keep",
+  slept:"sleep",met:"meet",sat:"sit",stood:"stand",understood:"understand",won:"win",lost:"lose",
+  paid:"pay",said:"say",made:"make",took:"take",taken:"take",gave:"give",given:"give",
+  saw:"see",seen:"see",came:"come",became:"become",began:"begin",begun:"begin",drank:"drink",
+  sang:"sing",sank:"sink",swam:"swim",ran:"run",wrote:"write",written:"write",drove:"drive",
+  spoke:"speak",spoken:"speak",broke:"break",broken:"break",chose:"choose",chosen:"choose",
+  forgot:"forget",forgotten:"forget",got:"get",gotten:"get",grew:"grow",grown:"grow",
+  knew:"know",known:"know",threw:"throw",thrown:"throw",wore:"wear",worn:"wear",
+  tore:"tear",torn:"tear",born:"bear",borne:"bear",beat:"beat",beaten:"beat",bit:"bite",
+  bitten:"bite",blew:"blow",blown:"blow",drew:"draw",drawn:"draw",fell:"fall",fallen:"fall",
+  flew:"fly",flown:"fly",froze:"freeze",frozen:"freeze",hid:"hide",hidden:"hide",
+  rode:"ride",ridden:"ride",rang:"ring",rung:"ring",rose:"rise",risen:"rise",
+  shook:"shake",shaken:"shake",shone:"shine",shot:"shoot",shut:"shut",spent:"spend",
+  stole:"steal",stolen:"steal",stuck:"stick",struck:"strike",swore:"swear",sworn:"swear",
+  swept:"sweep",wept:"weep",lent:"lend",meant:"mean",dealt:"deal",built:"build",
+  sent:"send",spent2:"spend",held:"hold",heard:"hear",read:"read",led:"lead",fed:"feed",
+  lay:"lie",lain:"lie",laid:"lay",hung:"hang",dug:"dig",bound:"bind",wound:"wind",
+  lit:"light",sought2:"seek",arose:"arise",arisen:"arise",awoke:"awake",bore:"bear",
+  forbade:"forbid",forbidden:"forbid",withdrew:"withdraw",withdrawn:"withdraw",
+  overcame:"overcome",underwent:"undergo",undergone:"undergo",sprung:"spring",sprang:"spring",
+  shrank:"shrink",shrunk:"shrink",stank:"stink",stunk:"stink",wove:"weave",woven:"weave",
+  clung:"cling",flung:"fling",swung:"swing",wrung:"wring",sped:"speed",fled:"flee",
+  slid:"slide",spread:"spread",cast:"cast",cost:"cost",cut:"cut",hit:"hit",hurt:"hurt",
+  let:"let",put:"put",set:"set",split:"split",quit:"quit",burst:"burst",
+  lives:"life",wives:"wife",leaves:"leaf",wolves:"wolf",shelves:"shelf",halves:"half",
+  knives:"knife",loaves:"loaf",thieves:"thief",selves:"self",calves:"calf"
+};
+function inLists(w){ return BASIC_SET.has(w) || ACADEMIC_SET.has(w); }
+function undouble(stem){
+  if (stem.length >= 3 && stem[stem.length-1] === stem[stem.length-2] &&
+      !"aeiou".includes(stem[stem.length-1]) && !"lsz".includes(stem[stem.length-1]))
+    return stem.slice(0,-1);
+  return stem;
+}
+function lemmatize(raw){
+  let w = String(raw || "").toLowerCase().replace(/[’]/g,"'");
+  if (w.endsWith("'s")) w = w.slice(0,-2);
+  else if (w.endsWith("'")) w = w.slice(0,-1);
+  if (IRREGULAR[w]) return IRREGULAR[w];
+  if (w.includes("'")) {
+    const base = w.split("'")[0];
+    const tail = w.split("'")[1];
+    if (tail === "re" || tail === "ve" || tail === "ll" || tail === "d") return lemmatize(base);
+    if (tail === "t") { // don't, can't, won't
+      if (base === "don") return "do";
+      if (base === "can") return "can";
+      if (base === "won") return "will";
+      if (base.endsWith("n")) return lemmatize(base.slice(0,-1));
+    }
+    return base;
+  }
+  if (inLists(w)) return w;
+  // -ies / -ied -> -y
+  if (/[^aeiou]ies$/.test(w) && w.length > 4) return w.slice(0,-3) + "y";
+  if (/[^aeiou]ied$/.test(w) && w.length > 4) return w.slice(0,-3) + "y";
+  // -ing
+  if (w.endsWith("ing") && w.length >= 5) {
+    let stem = w.slice(0,-3);
+    if (stem.endsWith("y") && stem.length > 2 && !"aeiou".includes(stem[stem.length-2])) {
+      // studying -> study (already), dying -> die handled below
+    }
+    if (/(^|[^aeiou])y$/.test(stem) && (w === "dying" || w === "lying" || w === "tying"))
+      return stem.slice(0,-1) + "ie";
+    const un = undouble(stem);
+    if (un !== stem) return un;
+    if (inLists(stem + "e") && !inLists(stem)) return stem + "e";
+    if (inLists(stem)) return stem;
+    // making/hoping style: consonant-vowel-consonant stem likely dropped e
+    if (/[^aeiou][aeiou][^aeiouwxy]$/.test(stem) && stem.length <= 5 && !inLists(stem))
+      return stem + "e";
+    if (stem.length > 4 && /[ctvz]$/.test(stem)) return stem + "e";
+    return stem;
+  }
+  // -ed
+  if (w.endsWith("ed") && w.length > 4) {
+    let stem = w.slice(0,-2);
+    const un = undouble(stem);
+    if (un !== stem) return un;
+    if (inLists(stem + "e") && !inLists(stem)) return stem + "e";
+    if (inLists(stem)) return stem;
+    if (w.endsWith("eed")) return w.slice(0,-1);
+    if (/[^aeiou][aeiou][^aeiouwxy]$/.test(stem) && stem.length <= 5) return stem + "e";
+    if (stem.length > 4 && /[ctvz]$/.test(stem)) return stem + "e";
+    return stem;
+  }
+  // comparative / superlative
+  if (w.endsWith("iest") && w.length > 5) return w.slice(0,-4) + "y";
+  if (w.endsWith("ier") && w.length > 4) return w.slice(0,-3) + "y";
+  if (w.endsWith("est") && w.length > 5) { const s = undouble(w.slice(0,-3)); return s; }
+  if (w.endsWith("er") && w.length > 4) {
+    const stem = w.slice(0,-2), un = undouble(stem);
+    if (un !== stem) return un;
+    if (inLists(stem)) return stem;
+    if (inLists(stem + "e") && !inLists(stem)) return stem + "e";
+    return w; // teacher, water など名詞はそのまま
+  }
+  // -es / -s
+  if (/(s|x|z|ch|sh)es$/.test(w) && w.length > 4) return w.slice(0,-2);
+  if (w.endsWith("oes") && w.length > 4) return w.slice(0,-2);
+  if (w.endsWith("s") && !/(ss|us|is)$/.test(w) && w.length > 3) {
+    const stem = w.slice(0,-1);
+    return stem;
+  }
+  // -ly adverbs -> adjective when known
+  if (w.endsWith("ily") && w.length > 5) return w.slice(0,-3) + "y";
+  if (w.endsWith("ly") && w.length > 5) {
+    const stem = w.slice(0,-2);
+    if (inLists(stem)) return stem;
+    return w;
+  }
+  return w;
+}
+function bandOf(lemma){
+  if (ACADEMIC_SET.has(lemma)) return "academic";
+  if (BASIC_SET.has(lemma)) return "basic";
+  return "other";
+}
+function splitSentences(text){
+  const abbrev = ["Mr","Mrs","Ms","Dr","Prof","Sr","Jr","St","vs","etc","e.g","i.e","Fig","No","approx","U.S","U.K","Ph.D","M.D"];
+  let t = String(text || "").replace(/\s+/g," ").trim();
+  const protect = [];
+  t = t.replace(/\be\.g\./g, "e\u0001g\u0001").replace(/\bi\.e\./g, "i\u0001e\u0001");
+  for (const a of abbrev) {
+    t = t.split(a + ".").join(a + "\u0001");
+  }
+  t = t.replace(/(\d)\.(\d)/g, "$1\u0001$2");
+  const parts = t.match(/[^.!?]+[.!?]+["'”’)]*\s*|[^.!?]+$/g) || [];
+  return parts.map(s => s.replace(/\u0001/g,".").trim()).filter(Boolean);
+}
+function tokenize(text){
+  const tokens = [];
+  const re = /[A-Za-z]+(?:['’][A-Za-z]+)?|\d+(?:[.,]\d+)?|[^\sA-Za-z\d]/g;
+  let m, last = 0;
+  const src = String(text || "");
+  while ((m = re.exec(src)) !== null) {
+    if (m.index > last) tokens.push({type:"space", text:src.slice(last, m.index)});
+    const t = m[0];
+    if (/^[A-Za-z]/.test(t)) tokens.push({type:"word", text:t, lemma:lemmatize(t)});
+    else if (/^\d/.test(t)) tokens.push({type:"number", text:t});
+    else tokens.push({type:"punct", text:t});
+    last = m.index + t.length;
+  }
+  if (last < src.length) tokens.push({type:"space", text:src.slice(last)});
+  return tokens;
+}
+function coverage(text, knownSet){
+  const words = tokenize(text).filter(t => t.type === "word");
+  const total = words.length;
+  const counts = {basic:0, academic:0, other:0, known:0, unknown:0};
+  const types = new Set();
+  for (const w of words) {
+    types.add(w.lemma);
+    counts[bandOf(w.lemma)]++;
+    if (knownSet && knownSet.has(w.lemma)) counts.known++;
+    else if (bandOf(w.lemma) !== "basic") counts.unknown++;
+  }
+  const pct = n => total ? Math.round(n / total * 1000) / 10 : 0;
+  return { total, types: types.size, counts,
+    basicPct: pct(counts.basic), academicPct: pct(counts.academic),
+    otherPct: pct(counts.other), knownPct: pct(counts.known),
+    unknownPct: pct(counts.unknown) };
+}
+function valueScore(card){
+  const base = card.band === "academic" ? 3 : card.band === "other" ? 2 : 0.5;
+  return base + Math.log2((card.count || 1) + 1) * 0.4;
+}
+function csvEscape(v){
+  const s = String(v == null ? "" : v);
+  return /[",\n\r]/.test(s) ? '"' + s.replace(/"/g,'""') + '"' : s;
+}
+function buildCSV(cards, source){
+  const lines = ["番号,表面,裏面,解説,セクション"];
+  cards.forEach((c, i) => {
+    const expl = [c.context || "", c.pos ? "（" + c.pos + "）" : ""].filter(Boolean).join(" ");
+    lines.push([i+1, c.lemma, c.meaning || "", expl, source || ""].map(csvEscape).join(","));
+  });
+  return lines.join("\r\n") + "\r\n";
+}
+const CRC_TABLE = (() => {
+  const table = new Int32Array(256);
+  for (let n = 0; n < 256; n++) {
+    let c = n;
+    for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1;
+    table[n] = c;
+  }
+  return table;
+})();
+function crc32(bytes){
+  let c = 0xFFFFFFFF;
+  for (let i = 0; i < bytes.length; i++)
+    c = CRC_TABLE[(c ^ bytes[i]) & 0xFF] ^ (c >>> 8);
+  return (c ^ 0xFFFFFFFF) >>> 0;
+}
+function zipStore(files){
+  // files: [{name, data:Uint8Array}] -> Uint8Array (store, no compression)
+  const enc = new TextEncoder();
+  const chunks = [], central = [];
+  let offset = 0;
+  const now = new Date();
+  const dosTime = ((now.getHours() & 31) << 11) | ((now.getMinutes() & 63) << 5) | ((now.getSeconds() >> 1) & 31);
+  const dosDate = (((Math.max(1980, now.getFullYear()) - 1980) & 127) << 9) |
+                  (((now.getMonth() + 1) & 15) << 5) | (now.getDate() & 31);
+  for (const f of files) {
+    const nameBytes = enc.encode(f.name);
+    const crc = crc32(f.data);
+    const local = new DataView(new ArrayBuffer(30));
+    local.setUint32(0, 0x04034b50, true);
+    local.setUint16(4, 20, true);
+    local.setUint16(6, 0x0800, true); // UTF-8 flag
+    local.setUint16(8, 0, true);      // store
+    local.setUint16(10, dosTime, true);
+    local.setUint16(12, dosDate, true);
+    local.setUint32(14, crc, true);
+    local.setUint32(18, f.data.length, true);
+    local.setUint32(22, f.data.length, true);
+    local.setUint16(26, nameBytes.length, true);
+    local.setUint16(28, 0, true);
+    chunks.push(new Uint8Array(local.buffer), nameBytes, f.data);
+    const cen = new DataView(new ArrayBuffer(46));
+    cen.setUint32(0, 0x02014b50, true);
+    cen.setUint16(4, 20, true);
+    cen.setUint16(6, 20, true);
+    cen.setUint16(8, 0x0800, true);
+    cen.setUint16(10, 0, true);
+    cen.setUint16(12, dosTime, true);
+    cen.setUint16(14, dosDate, true);
+    cen.setUint32(16, crc, true);
+    cen.setUint32(20, f.data.length, true);
+    cen.setUint32(24, f.data.length, true);
+    cen.setUint16(28, nameBytes.length, true);
+    cen.setUint32(42, offset, true);
+    central.push(new Uint8Array(cen.buffer), nameBytes);
+    offset += 30 + nameBytes.length + f.data.length;
+  }
+  const centralSize = central.reduce((a,c) => a + c.length, 0);
+  const end = new DataView(new ArrayBuffer(22));
+  end.setUint32(0, 0x06054b50, true);
+  end.setUint16(8, files.length, true);
+  end.setUint16(10, files.length, true);
+  end.setUint32(12, centralSize, true);
+  end.setUint32(16, offset, true);
+  const all = [...chunks, ...central, new Uint8Array(end.buffer)];
+  const out = new Uint8Array(all.reduce((a,c) => a + c.length, 0));
+  let pos = 0;
+  for (const c of all) { out.set(c, pos); pos += c.length; }
+  return out;
+}
+function sanitizeName(s, fallback){
+  const cleaned = String(s || "").replace(/[\\/:*?"<>|]/g,"_").trim();
+  return cleaned || fallback;
+}
+/* ===== CORE END ===== */
+/* ===== UI ===== */
+const $ = id => document.getElementById(id);
+const LS = { known:"mining.known.v1", history:"mining.history.v1", draft:"mining.draft.v1" };
+const SAMPLE = {
+  source:"サンプル（睡眠と記憶）",
+  text:"Sleep is often treated as a passive state, but the sleeping brain is remarkably active. During deep sleep, the hippocampus replays patterns of activity that were formed while we were awake, and this replay is thought to consolidate fragile memories into more stable forms. In one experiment, participants who slept after learning a list of words recalled substantially more items the next morning than those who remained awake, even though both groups had studied for the same length of time.\n\nThe effect is not uniform, however. Memories that carry emotional significance tend to be preserved preferentially, whereas neutral details may fade. Some researchers argue that this selective retention is adaptive: an organism that remembers every trivial event would be overwhelmed by irrelevant information. Others caution that the evidence remains incomplete, because laboratory tasks rarely reproduce the complexity of everyday learning.\n\nWhat is clear is that chronic sleep deprivation impairs attention, judgment, and the ability to regulate emotion. For students preparing for demanding examinations, sacrificing sleep in order to study longer may therefore be counterproductive. A modest amount of additional study cannot compensate for the deterioration in concentration that follows a sleepless night."
+};
+let state = {
+  text:"", source:"", mode:"card",
+  cards:new Map(), // lemma -> {lemma, band, count, forms:Set, context, meaning, pos, order}
+  known:new Set(JSON.parse(localStorage.getItem(LS.known) || "[]")),
+  history:JSON.parse(localStorage.getItem(LS.history) || "[]"),
+  sort:"value"
+};
+function toast(msg){
+  const t = $("toast"); t.textContent = msg; t.classList.add("show");
+  clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove("show"), 2400);
+}
+function saveKnown(){ localStorage.setItem(LS.known, JSON.stringify([...state.known])); renderKnownCount(); }
+function saveHistory(){ localStorage.setItem(LS.history, JSON.stringify(state.history.slice(0,30))); }
+function saveDraft(){
+  localStorage.setItem(LS.draft, JSON.stringify({
+    text:$("input").value, source:$("source").value,
+    cards:[...state.cards.values()].map(c => ({...c, forms:[...c.forms]}))
+  }));
+}
+function esc(s){ return String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
+function sentenceFor(text, lemma){
+  for (const s of splitSentences(text)) {
+    if (tokenize(s).some(t => t.type === "word" && t.lemma === lemma)) return s;
+  }
+  return "";
+}
+function analyze(){
+  state.text = $("input").value;
+  state.source = $("source").value.trim();
+  renderReader(); renderStats(); renderCards(); saveDraft();
+}
+function renderStats(){
+  const cov = coverage(state.text, state.known);
+  const items = [
+    [cov.total, "総語数"], [cov.types, "異なり語数"],
+    [cov.basicPct + "%", "基礎語"], [cov.academicPct + "%", "学術語"],
+    [cov.otherPct + "%", "それ以外"], [cov.unknownPct + "%", "未知語率の目安"]
+  ];
+  $("stats").innerHTML = state.text.trim()
+    ? items.map(([v,l]) => `<div class="stat"><b>${v}</b><span>${l}</span></div>`).join("") : "";
+  $("coverageNote").textContent = state.text.trim()
+    ? `基礎語＋既知語で本文の大部分が読める状態に近づくほど、未知語は「覚える価値のある語」に絞れます。未知語率は学術語とそれ以外のうち、既知マークされていない語の割合です。`
+    : "";
+}
+function renderReader(){
+  const reader = $("reader");
+  if (!state.text.trim()) { reader.innerHTML = ""; return; }
+  const html = tokenize(state.text).map(t => {
+    if (t.type !== "word") return esc(t.text);
+    const band = bandOf(t.lemma);
+    const cls = ["w", band,
+      state.known.has(t.lemma) ? "known" : "",
+      state.cards.has(t.lemma) ? "selected" : ""].join(" ");
+    return `<span class="${cls}" data-lemma="${esc(t.lemma)}" data-form="${esc(t.text)}" role="button" tabindex="0" aria-label="${esc(t.text)}">${esc(t.text)}</span>`;
+  }).join("");
+  reader.innerHTML = html;
+}
+function toggleWord(lemma, form){
+  if (state.mode === "known") {
+    if (state.known.has(lemma)) state.known.delete(lemma);
+    else { state.known.add(lemma); state.cards.delete(lemma); }
+    saveKnown(); renderReader(); renderStats(); renderCards(); saveDraft();
+    return;
+  }
+  if (state.cards.has(lemma)) {
+    state.cards.delete(lemma);
+  } else {
+    const words = tokenize(state.text).filter(t => t.type === "word" && t.lemma === lemma);
+    state.cards.set(lemma, {
+      lemma, band:bandOf(lemma), count:words.length,
+      forms:new Set(words.map(w => w.text.toLowerCase())),
+      context:sentenceFor(state.text, lemma),
+      meaning:"", pos:"", order:state.cards.size
+    });
+    state.known.delete(lemma); saveKnown();
+  }
+  renderReader(); renderCards(); saveDraft();
+}
+function sortedCards(){
+  const arr = [...state.cards.values()];
+  if (state.sort === "alpha") arr.sort((a,b) => a.lemma.localeCompare(b.lemma));
+  else if (state.sort === "order") arr.sort((a,b) => a.order - b.order);
+  else arr.sort((a,b) => valueScore(b) - valueScore(a) || a.order - b.order);
+  return arr;
+}
+const BAND_LABEL = {basic:"基礎", academic:"学術", other:"それ以外"};
+function renderCards(){
+  const arr = sortedCards();
+  $("cardCount").textContent = arr.length ? `${arr.length}枚` : "";
+  $("barCount").textContent = `カード ${arr.length}枚`;
+  if (!arr.length) {
+    $("cards").innerHTML = `<p class="note">本文の単語をタップすると、ここにカード候補が並びます。</p>`;
+    return;
+  }
+  $("cards").innerHTML = arr.map(c => `
+  <div class="card" data-lemma="${esc(c.lemma)}">
+    <div class="card-head">
+      <span class="lemma">${esc(c.lemma)}</span>
+      <span class="badge ${c.band}">${BAND_LABEL[c.band]}</span>
+      <span class="forms">本文中 ${c.count}回${[...c.forms].some(f => f !== c.lemma) ? "（" + [...c.forms].map(esc).join(", ") + "）" : ""}</span>
+    </div>
+    <p class="context">${esc(c.context)}</p>
+    <div class="grid">
+      <div>
+        <label>意味（裏面）</label>
+        <input type="text" class="meaning" value="${esc(c.meaning)}" placeholder="日本語の意味を入力" autocomplete="off">
+      </div>
+      <div>
+        <label>品詞</label>
+        <select class="pos">
+          ${["","名詞","動詞","形容詞","副詞","前置詞","接続詞","その他"].map(p =>
+            `<option value="${p}"${p === c.pos ? " selected" : ""}>${p || "未設定"}</option>`).join("")}
+        </select>
+      </div>
+    </div>
+    <div class="dict"></div>
+    <div class="row" style="margin-bottom:0">
+      <button class="small dictBtn">辞書を引く</button>
+      <button class="small knownBtn">知っている語にする</button>
+      <button class="small removeBtn">カードから外す</button>
+    </div>
+  </div>`).join("");
+  document.querySelectorAll(".card").forEach(el => {
+    const lemma = el.dataset.lemma, card = state.cards.get(lemma);
+    el.querySelector(".meaning").addEventListener("input", e => { card.meaning = e.target.value; saveDraft(); });
+    el.querySelector(".pos").addEventListener("change", e => { card.pos = e.target.value; saveDraft(); });
+    el.querySelector(".removeBtn").addEventListener("click", () => {
+      state.cards.delete(lemma); renderReader(); renderCards(); saveDraft();
+    });
+    el.querySelector(".knownBtn").addEventListener("click", () => {
+      state.known.add(lemma); state.cards.delete(lemma);
+      saveKnown(); renderReader(); renderStats(); renderCards(); saveDraft();
+      toast(`「${lemma}」を既知語にしました`);
+    });
+    el.querySelector(".dictBtn").addEventListener("click", () => lookupDict(card, el.querySelector(".dict")));
+  });
+}
+async function lookupDict(card, box){
+  box.innerHTML = `<p class="note">辞書を引いています…</p>`;
+  try {
+    const res = await fetch("https://api.dictionaryapi.dev/api/v2/entries/en/" + encodeURIComponent(card.lemma));
+    if (!res.ok) throw new Error("not found");
+    const data = await res.json();
+    const defs = [];
+    for (const entry of data) for (const m of entry.meanings || [])
+      for (const d of m.definitions || []) defs.push({pos:m.partOfSpeech, def:d.definition});
+    if (!defs.length) throw new Error("empty");
+    box.innerHTML = `<p class="note">候補をタップすると意味欄に入ります（英語の定義です。日本語に直して使ってください）。</p>` +
+      defs.slice(0,6).map((d,i) =>
+        `<button data-i="${i}"><b>${esc(d.pos)}</b> ${esc(d.def)}</button>`).join("");
+    box.querySelectorAll("button").forEach(b => b.addEventListener("click", () => {
+      const d = defs[Number(b.dataset.i)];
+      card.meaning = d.def;
+      const posMap = {noun:"名詞",verb:"動詞",adjective:"形容詞",adverb:"副詞",preposition:"前置詞",conjunction:"接続詞"};
+      if (posMap[d.pos]) card.pos = posMap[d.pos];
+      renderCards(); saveDraft();
+    }));
+  } catch (e) {
+    box.innerHTML = `<p class="note">辞書に見つからないか、オフラインです。意味は手入力してください。</p>`;
+  }
+}
+function download(name, blob){
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob); a.download = name;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+}
+function currentCardsOrWarn(){
+  const arr = sortedCards();
+  if (!arr.length) { toast("カードがまだありません。本文の単語をタップしてください"); return null; }
+  return arr;
+}
+function recordHistory(cards){
+  const source = $("source").value.trim() || "無題";
+  state.history.unshift({
+    id:Date.now(), source, createdAt:new Date().toISOString(),
+    cards:cards.map(c => ({lemma:c.lemma, band:c.band, count:c.count,
+      forms:[...c.forms], context:c.context, meaning:c.meaning, pos:c.pos, order:c.order}))
+  });
+  state.history = state.history.slice(0,30);
+  saveHistory(); renderHistory();
+}
+function exportCsv(cards, source){
+  download(sanitizeName(source,"cards") + ".csv",
+    new Blob([buildCSV(cards, source)], {type:"text/csv;charset=utf-8"}));
+}
+function exportZip(cards, source){
+  const folder = sanitizeName(source, "長文マイニング");
+  const csv = new TextEncoder().encode(buildCSV(cards, source));
+  const zip = zipStore([{name: folder + "/" + folder + ".csv", data: csv}]);
+  download(folder + ".zip", new Blob([zip], {type:"application/zip"}));
+}
+function renderHistory(){
+  const box = $("history");
+  if (!state.history.length) {
+    box.innerHTML = `<p class="note">まだありません。書き出すか「履歴に保存」を押すと残ります。</p>`;
+    return;
+  }
+  box.innerHTML = state.history.map((h,i) => `
+    <div class="hist">
+      <b>${esc(h.source)}</b>
+      <span class="note">${new Date(h.createdAt).toLocaleString("ja-JP")} ・ ${h.cards.length}枚</span>
+      <div class="row" style="margin-bottom:0">
+        <button class="small" data-act="csv" data-i="${i}">CSV</button>
+        <button class="small" data-act="zip" data-i="${i}">ZIP</button>
+        <button class="small" data-act="load" data-i="${i}">カードに戻す</button>
+        <button class="small" data-act="del" data-i="${i}">削除</button>
+      </div>
+    </div>`).join("");
+  box.querySelectorAll("button").forEach(b => b.addEventListener("click", () => {
+    const h = state.history[Number(b.dataset.i)];
+    const cards = h.cards.map(c => ({...c, forms:new Set(c.forms)}));
+    if (b.dataset.act === "csv") exportCsv(cards, h.source);
+    if (b.dataset.act === "zip") exportZip(cards, h.source);
+    if (b.dataset.act === "del") { state.history.splice(Number(b.dataset.i),1); saveHistory(); renderHistory(); }
+    if (b.dataset.act === "load") {
+      state.cards = new Map(cards.map(c => [c.lemma, c]));
+      $("source").value = h.source;
+      renderReader(); renderCards(); saveDraft();
+      toast("カードを戻しました");
+      window.scrollTo({top:$("cards").offsetTop - 80, behavior:"smooth"});
+    }
+  }));
+}
+function renderKnownCount(){
+  $("knownCount").textContent = `既知語は ${state.known.size} 語たまっています。次回以降の本文では薄く表示され、未知語率から外れます。`;
+}
+/* events */
+$("analyze").addEventListener("click", analyze);
+$("sample").addEventListener("click", () => {
+  $("source").value = SAMPLE.source; $("input").value = SAMPLE.text; analyze();
+});
+$("clearText").addEventListener("click", () => {
+  $("input").value = ""; state.text = ""; state.cards.clear();
+  renderReader(); renderStats(); renderCards(); saveDraft();
+});
+$("loadFileBtn").addEventListener("click", () => $("loadFile").click());
+$("loadFile").addEventListener("change", async e => {
+  const f = e.target.files[0]; if (!f) return;
+  $("input").value = await f.text();
+  if (!$("source").value) $("source").value = f.name.replace(/\.txt$/i,"");
+  analyze();
+});
+function setMode(mode){
+  state.mode = mode;
+  $("modeCard").setAttribute("aria-pressed", mode === "card");
+  $("modeKnown").setAttribute("aria-pressed", mode === "known");
+}
+$("modeCard").addEventListener("click", () => setMode("card"));
+$("modeKnown").addEventListener("click", () => setMode("known"));
+$("reader").addEventListener("click", e => {
+  const el = e.target.closest(".w"); if (!el) return;
+  toggleWord(el.dataset.lemma, el.dataset.form);
+});
+$("reader").addEventListener("keydown", e => {
+  const el = e.target.closest(".w");
+  if (el && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); toggleWord(el.dataset.lemma, el.dataset.form); }
+});
+$("sort").addEventListener("change", e => { state.sort = e.target.value; renderCards(); });
+$("exportCsv").addEventListener("click", () => {
+  const c = currentCardsOrWarn(); if (!c) return;
+  exportCsv(c, $("source").value.trim()); recordHistory(c); toast("CSVを保存しました");
+});
+$("exportZip").addEventListener("click", () => {
+  const c = currentCardsOrWarn(); if (!c) return;
+  exportZip(c, $("source").value.trim()); recordHistory(c); toast("ZIPを保存しました");
+});
+$("barCsv").addEventListener("click", () => $("exportCsv").click());
+$("barZip").addEventListener("click", () => $("exportZip").click());
+$("copyList").addEventListener("click", async () => {
+  const c = currentCardsOrWarn(); if (!c) return;
+  const text = c.map(x => x.meaning ? `${x.lemma}\t${x.meaning}` : x.lemma).join("\n");
+  try { await navigator.clipboard.writeText(text); toast("単語リストをコピーしました"); }
+  catch (e) { toast("コピーできませんでした"); }
+});
+$("saveHistory").addEventListener("click", () => {
+  const c = currentCardsOrWarn(); if (!c) return;
+  recordHistory(c); toast("履歴に保存しました");
+});
+$("exportKnown").addEventListener("click", () => {
+  download("known-words.txt", new Blob([[...state.known].sort().join("\n") + "\n"], {type:"text/plain;charset=utf-8"}));
+});
+$("importKnownBtn").addEventListener("click", () => $("importKnown").click());
+$("importKnown").addEventListener("change", async e => {
+  const f = e.target.files[0]; if (!f) return;
+  const text = await f.text();
+  let words = [];
+  try { const j = JSON.parse(text); if (Array.isArray(j)) words = j; } catch (_) {}
+  if (!words.length) words = text.split(/[\s,]+/);
+  let added = 0;
+  for (const w of words) {
+    const lemma = lemmatize(String(w).trim());
+    if (lemma && /^[a-z][a-z'-]*$/.test(lemma) && !state.known.has(lemma)) { state.known.add(lemma); added++; }
+  }
+  saveKnown(); renderReader(); renderStats();
+  toast(`既知語を ${added} 語追加しました`);
+});
+$("clearKnown").addEventListener("click", () => {
+  if (!confirm("既知語リストを全て消しますか？")) return;
+  state.known.clear(); saveKnown(); renderReader(); renderStats();
+});
+$("input").addEventListener("input", saveDraft);
+$("source").addEventListener("input", saveDraft);
+/* restore draft */
+(function init(){
+  try {
+    const d = JSON.parse(localStorage.getItem(LS.draft) || "null");
+    if (d) {
+      $("input").value = d.text || ""; $("source").value = d.source || "";
+      state.cards = new Map((d.cards || []).map(c => [c.lemma, {...c, forms:new Set(c.forms || [])}]));
+      if (d.text) { state.text = d.text; }
+    }
+  } catch (_) {}
+  renderReader(); renderStats(); renderCards(); renderHistory(); renderKnownCount();
+})();
+</script>
+</body>
+</html>
