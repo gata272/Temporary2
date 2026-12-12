@@ -7,104 +7,162 @@
 <meta name="description" content="英文長文から未知語をタップで集め、正誤トレーナー用カードCSV/ZIPに書き出す。">
 <style>
 :root{
-  --bg:#faf8f4; --surface:#ffffff; --ink:#1c1a17; --muted:#6f6a61;
-  --line:#e3ded3; --accent:#c73e1d; --accent-soft:#f7e3dc;
+  --bg:#faf8f4; --surface:#ffffff; --surface-2:#f3f0e8; --ink:#1c1a17; --ink-2:#6f6a61; --ink-3:#a39c8d;
+  --line:rgb(28 26 23 / .09); --accent:#c73e1d; --accent-soft:#f7e3dc;
   --academic:#8a5a12; --academic-soft:#f4ead2; --other-soft:#e9e6dd;
+  --glass-bg:rgb(255 255 255 / .55); --glass-border:rgb(255 255 255 / .65);
+  --glass-rim:rgb(255 255 255 / .8);
+  --glass-shadow:0 12px 32px rgb(60 45 25 / .14), 0 2px 8px rgb(60 45 25 / .08);
+  --ease:cubic-bezier(.32,.72,.24,1);
 }
 @media (prefers-color-scheme:dark){
-  :root{ --bg:#16140f; --surface:#201d17; --ink:#f0ece2; --muted:#a39c8d;
-    --line:#37332a; --accent:#e05a35; --accent-soft:#3d2119;
-    --academic:#d9a84e; --academic-soft:#332a18; --other-soft:#2b2820; }
+  :root{ --bg:#16140f; --surface:#201d17; --surface-2:#2a261e; --ink:#f0ece2; --ink-2:#a39c8d; --ink-3:#6f6a61;
+    --line:rgb(240 236 226 / .1); --accent:#e05a35; --accent-soft:#3d2119;
+    --academic:#d9a84e; --academic-soft:#332a18; --other-soft:#2b2820;
+    --glass-bg:rgb(44 40 32 / .55); --glass-border:rgb(255 255 255 / .14);
+    --glass-rim:rgb(255 255 255 / .22);
+    --glass-shadow:0 12px 32px rgb(0 0 0 / .45), 0 2px 8px rgb(0 0 0 / .3); }
 }
 *{box-sizing:border-box}
 html{-webkit-text-size-adjust:100%}
 body{margin:0;background:var(--bg);color:var(--ink);
   font-family:-apple-system,BlinkMacSystemFont,"Hiragino Sans","Noto Sans JP",sans-serif;
-  line-height:1.7;font-size:16px}
-.wrap{max-width:880px;margin:0 auto;padding:40px 24px 120px}
-header{border-bottom:2px solid var(--ink);padding-bottom:24px}
-.kicker{font-size:12px;letter-spacing:.18em;color:var(--muted);margin:0 0 8px}
-h1{font-size:34px;line-height:1.25;margin:0}
-.lede{color:var(--muted);margin:16px 0 0;max-width:38em}
-h2{font-size:19px;margin:40px 0 8px;padding-top:24px;border-top:1px solid var(--line)}
+  line-height:1.7;font-size:16px;-webkit-font-smoothing:antialiased}
+body::before{content:"";position:fixed;inset:0;z-index:0;pointer-events:none;
+  background:
+    radial-gradient(560px 380px at 85% -5%, rgb(199 62 29 / .10), transparent 65%),
+    radial-gradient(640px 440px at -10% 30%, rgb(214 164 65 / .10), transparent 65%)}
+@media (prefers-color-scheme:dark){
+  body::before{background:
+    radial-gradient(560px 380px at 85% -5%, rgb(224 90 53 / .14), transparent 65%),
+    radial-gradient(640px 440px at -10% 30%, rgb(214 164 65 / .08), transparent 65%)}
+}
+.wrap{position:relative;z-index:1;max-width:880px;margin:0 auto;
+  padding:40px 24px calc(120px + env(safe-area-inset-bottom))}
+header{padding-bottom:8px}
+h1{font-size:32px;font-weight:600;letter-spacing:-.02em;line-height:1.25;margin:0}
+.lede{color:var(--ink-2);margin:16px 0 0;max-width:38em}
+h2{font-size:17px;font-weight:600;letter-spacing:-.01em;margin:40px 0 8px;
+  padding-top:24px;border-top:1px solid var(--line)}
 h2:first-of-type{border-top:none;padding-top:0}
-.note{color:var(--muted);font-size:14px;margin:8px 0}
-label{display:block;font-size:13px;color:var(--muted);margin:16px 0 8px}
+.note{color:var(--ink-2);font-size:14px;margin:8px 0}
+label{display:block;font-size:13px;color:var(--ink-2);margin:16px 0 8px}
 input[type=text],textarea,select{
-  width:100%;background:var(--surface);color:var(--ink);border:1px solid var(--line);
-  border-radius:8px;padding:12px 16px;font:inherit;min-height:44px}
-textarea{min-height:180px;line-height:1.7;resize:vertical}
-textarea:focus,input:focus,select:focus{outline:2px solid var(--accent);outline-offset:1px}
+  width:100%;background:var(--surface-2);color:var(--ink);border:1px solid transparent;
+  border-radius:16px;padding:12px 16px;font:inherit;min-height:48px}
+textarea{min-height:180px;line-height:1.75;resize:vertical}
+input::placeholder,textarea::placeholder{color:var(--ink-3)}
+textarea:focus,input:focus,select:focus{outline:none;background:var(--surface);
+  box-shadow:0 0 0 2px var(--accent)}
 .row{display:flex;flex-wrap:wrap;gap:8px;margin:16px 0;align-items:center}
-button{font:inherit;min-height:44px;padding:8px 16px;border-radius:8px;cursor:pointer;
-  border:1px solid var(--ink);background:var(--surface);color:var(--ink)}
-button.primary{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}
-button.small{min-height:44px;padding:4px 12px;font-size:14px}
-button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+button{font:inherit;font-weight:500;min-height:48px;padding:8px 20px;border-radius:999px;cursor:pointer;
+  border:1px solid var(--line);background:var(--surface);color:var(--ink);
+  -webkit-tap-highlight-color:transparent;
+  transition:transform .15s var(--ease), background .2s var(--ease), color .2s var(--ease)}
+button.primary{background:rgb(199 62 29 / .92);border-color:transparent;color:#fff;font-weight:600;
+  -webkit-backdrop-filter:blur(12px) saturate(160%);backdrop-filter:blur(12px) saturate(160%);
+  box-shadow:0 10px 24px rgb(199 62 29 / .28), inset 0 1px 0 rgb(255 255 255 / .45),
+    inset 0 -1px 0 rgb(0 0 0 / .12)}
+@media (prefers-color-scheme:dark){button.primary{background:rgb(224 90 53 / .92)}}
+button.small{min-height:44px;padding:4px 16px;font-size:14px}
+button:active{transform:scale(.97)}
 button:disabled{opacity:.45;cursor:default}
-.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px;margin:16px 0}
-.stat{border:1px solid var(--line);border-radius:8px;padding:8px 16px;background:var(--surface)}
-.stat b{display:block;font-size:22px;line-height:1.4}
-.stat span{font-size:12px;color:var(--muted)}
-.legend{display:flex;flex-wrap:wrap;gap:8px 16px;font-size:13px;color:var(--muted);margin:8px 0}
-.legend i{display:inline-block;width:14px;height:14px;border-radius:3px;vertical-align:-2px;margin-right:4px;border:1px solid var(--line)}
-#reader{background:var(--surface);border:1px solid var(--line);border-radius:8px;
-  padding:24px;font-size:18px;line-height:2.05;white-space:pre-wrap;word-break:break-word}
-#reader:empty::before{content:"英文を貼って「本文を表示」を押すと、ここに単語ごとにタップできる形で出ます。";color:var(--muted);font-size:15px}
-.w{cursor:pointer;border-radius:4px;padding:2px 1px;border-bottom:2px solid transparent}
+button:focus-visible,.w:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(104px,1fr));gap:16px 8px;margin:16px 0}
+.stat{padding:8px 0;border-top:1px solid var(--line)}
+.stat b{display:block;font-size:24px;font-weight:600;line-height:1.35;font-variant-numeric:tabular-nums}
+.stat span{font-size:12px;color:var(--ink-2)}
+.legend{display:flex;flex-wrap:wrap;gap:8px 16px;font-size:13px;color:var(--ink-2);margin:8px 0}
+.legend i{display:inline-block;width:14px;height:14px;border-radius:4px;vertical-align:-2px;margin-right:4px}
+#reader{background:var(--surface);border-radius:28px;
+  padding:24px;font-size:18px;line-height:2.1;letter-spacing:.01em;
+  white-space:pre-wrap;word-break:break-word;
+  box-shadow:0 1px 2px rgb(60 45 25 / .05), 0 12px 32px rgb(60 45 25 / .06)}
+@media (prefers-color-scheme:dark){#reader{box-shadow:none}}
+#reader:empty::before{content:"英文を貼って「本文を表示」を押すと、ここに単語ごとにタップできる形で出ます。";color:var(--ink-2);font-size:15px}
+.w{cursor:pointer;border-radius:6px;padding:.14em .1em;margin:0 -.04em;
+  border-bottom:2px solid transparent;-webkit-tap-highlight-color:transparent;
+  transition:background .15s var(--ease), color .15s var(--ease), opacity .2s var(--ease)}
 .w.academic{background:var(--academic-soft);border-bottom-color:var(--academic)}
 .w.other{background:var(--other-soft)}
-.w.known{opacity:.42;background:none;border-bottom-color:transparent}
-.w.selected{background:var(--accent);color:#fff;border-bottom-color:var(--accent)}
-.card{border:1px solid var(--line);border-radius:8px;background:var(--surface);
-  padding:16px;margin:8px 0}
-.card-head{display:flex;flex-wrap:wrap;gap:8px;align-items:baseline}
-.card-head .lemma{font-size:22px;font-weight:700}
-.badge{font-size:11px;border:1px solid var(--line);border-radius:999px;padding:1px 10px;color:var(--muted)}
-.badge.academic{color:var(--academic);border-color:var(--academic)}
-.badge.other{color:var(--accent);border-color:var(--accent)}
-.forms{color:var(--muted);font-size:13px}
+.w.known{opacity:.4;background:none;border-bottom-color:transparent}
+.w.selected{background:var(--accent);color:#fff;border-bottom-color:transparent;
+  box-shadow:inset 0 1px 0 rgb(255 255 255 / .35)}
+.w:active{background:var(--accent-soft)}
+.w.selected:active{background:var(--accent)}
+#reader.focus .w.basic{opacity:.36}
+#reader.focus .w.known{opacity:.22}
+#reader.focus .w.academic,#reader.focus .w.other{font-weight:600}
+#reader.focus .w.selected{opacity:1}
+.timer{display:flex;align-items:center;gap:16px;flex-wrap:wrap;margin:16px 0}
+.timer .clock{font-size:24px;font-weight:600;font-variant-numeric:tabular-nums;min-width:5.2em}
+.timer .result{color:var(--ink-2);font-size:14px;font-variant-numeric:tabular-nums}
+.card{border-top:1px solid var(--line);padding:24px 0 8px;margin:0}
+.card:first-child{border-top:none}
+.card-head{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:baseline}
+.card-head .lemma{font-size:24px;font-weight:600;letter-spacing:-.01em}
+.badge{font-size:12px;font-weight:600;border-radius:999px;padding:2px 12px;
+  background:var(--surface-2);color:var(--ink-2)}
+.badge.academic{background:var(--academic-soft);color:var(--academic)}
+.badge.other{background:var(--accent-soft);color:var(--accent)}
+.forms{color:var(--ink-2);font-size:13px;font-variant-numeric:tabular-nums}
 .card .grid{display:grid;grid-template-columns:1fr 140px;gap:8px}
-.card textarea{min-height:64px}
-.context{font-size:14px;color:var(--muted);border-left:3px solid var(--line);padding-left:16px;margin:8px 0}
+.context{font-size:15px;line-height:1.8;color:var(--ink-2);
+  border-left:2px solid var(--line);padding-left:16px;margin:8px 0}
 .dict{font-size:14px;margin:8px 0}
-.dict button{display:block;width:100%;text-align:left;margin:4px 0;height:auto}
-.hist{border-bottom:1px solid var(--line);padding:16px 0}
-.hist b{font-size:16px}
-.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);
-  background:var(--ink);color:var(--bg);padding:8px 24px;border-radius:999px;
-  font-size:14px;opacity:0;pointer-events:none;transition:opacity .2s;max-width:90vw;text-align:center}
-.toast.show{opacity:1}
+.dict button{display:block;width:100%;text-align:left;margin:4px 0;height:auto;border-radius:16px}
+.hist{border-top:1px solid var(--line);padding:16px 0}
+.hist b{font-size:16px;font-weight:600}
+.toast{position:fixed;left:50%;z-index:20;
+  bottom:calc(96px + env(safe-area-inset-bottom));transform:translateX(-50%) translateY(8px);
+  background:rgb(28 26 23 / .88);color:#faf8f4;padding:12px 24px;border-radius:999px;
+  -webkit-backdrop-filter:blur(14px) saturate(150%);backdrop-filter:blur(14px) saturate(150%);
+  box-shadow:var(--glass-shadow), inset 0 1px 0 rgb(255 255 255 / .25);
+  font-size:14px;opacity:0;pointer-events:none;
+  transition:opacity .2s var(--ease), transform .2s var(--ease);
+  max-width:90vw;text-align:center}
+.toast.show{opacity:1;transform:translateX(-50%)}
 /* Liquid Glass: floating controls only */
-body::before{content:"";position:fixed;width:420px;height:420px;border-radius:50%;
-  background:var(--accent-soft);opacity:.55;filter:blur(90px);
-  top:-180px;right:-140px;pointer-events:none;z-index:0}
-.wrap{position:relative;z-index:1}
-.glass{background:color-mix(in srgb, var(--surface) 62%, transparent);
+.glass{background:var(--glass-bg);
   -webkit-backdrop-filter:blur(18px) saturate(160%);backdrop-filter:blur(18px) saturate(160%);
-  border:1px solid color-mix(in srgb, var(--ink) 14%, transparent);
-  box-shadow:inset 0 1px 0 rgba(255,255,255,.5), 0 12px 32px rgba(0,0,0,.14)}
-.seg{display:inline-flex;gap:4px;padding:4px;border-radius:999px}
-.seg button{border:none;background:transparent;border-radius:999px;min-height:44px}
-.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
-.bottombar{position:fixed;left:50%;transform:translateX(-50%);
-  bottom:calc(16px + env(safe-area-inset-bottom));z-index:10;
-  display:flex;align-items:center;gap:16px;padding:8px 8px 8px 24px;border-radius:28px;
-  max-width:calc(100vw - 32px)}
-.bottombar .count{font-variant-numeric:tabular-nums;white-space:nowrap;font-size:14px}
-.bottombar button{border-radius:20px}
-.stat b{font-variant-numeric:tabular-nums}
-button{transition:transform .18s ease, background .18s ease}
-button:active{transform:scale(.97)}
-.w{transition:background .15s ease}
+  border:1px solid var(--glass-border);
+  box-shadow:var(--glass-shadow), inset 0 1px 0 var(--glass-rim),
+    inset 0 -1px 0 rgb(255 255 255 / .12)}
+.seg{display:inline-flex;gap:2px;padding:3px;border-radius:999px;background:var(--surface-2)}
+.seg button{border:none;background:transparent;border-radius:999px;min-height:44px;
+  padding:4px 16px;color:var(--ink-2)}
+.seg button[aria-pressed=true]{background:var(--surface);color:var(--ink);
+  box-shadow:0 1px 4px rgb(60 45 25 / .14), inset 0 1px 0 rgb(255 255 255 / .7)}
+@media (prefers-color-scheme:dark){
+  .seg button[aria-pressed=true]{background:rgb(255 255 255 / .16);
+    box-shadow:inset 0 1px 0 rgb(255 255 255 / .2)}
+}
+.bottombar{position:fixed;left:16px;right:16px;margin-inline:auto;
+  bottom:calc(12px + env(safe-area-inset-bottom));z-index:10;
+  display:flex;align-items:center;gap:8px;padding:6px;border-radius:999px;
+  max-width:560px}
+.bottombar .count{font-variant-numeric:tabular-nums;white-space:nowrap;
+  font-size:14px;padding-left:16px;margin-right:auto}
+.bottombar button{min-height:48px}
+@media (prefers-reduced-transparency:reduce){
+  .glass,.toast{background:var(--surface);color:var(--ink);
+    -webkit-backdrop-filter:none;backdrop-filter:none}
+  button.primary{-webkit-backdrop-filter:none;backdrop-filter:none}
+}
+@supports not (backdrop-filter:blur(1px)){
+  .glass{background:var(--surface)}
+}
 @media (prefers-reduced-motion:reduce){
   button,.w,.toast{transition:none}
   button:active{transform:none}
+  .toast{transform:translateX(-50%)}
 }
 @media (max-width:560px){
-  .wrap{padding:24px 16px 48px} h1{font-size:28px}
-  #reader{padding:16px;font-size:17px}
+  .wrap{padding:24px 16px calc(120px + env(safe-area-inset-bottom))}
+  h1{font-size:28px}
+  #reader{padding:16px;font-size:17px;border-radius:20px}
   .card .grid{grid-template-columns:1fr}
+  .bottombar .count{padding-left:8px}
 }
 </style>
 </head>
@@ -129,10 +187,16 @@ button:active{transform:scale(.97)}
 </div>
 
 <h2>2. 未知語をタップする</h2>
-<div class="row"><div class="seg glass" role="group" aria-label="タップの動作">
+<div class="row"><div class="seg" role="group" aria-label="タップの動作">
   <button id="modeCard" aria-pressed="true">カードに追加</button>
   <button id="modeKnown" aria-pressed="false">知っている語にする</button>
-</div></div>
+</div>
+<button id="focusUnknown" aria-pressed="false">未知語を際立たせる</button></div>
+<div class="timer">
+  <span class="clock" id="timerClock">0:00</span>
+  <button id="timerBtn">読解タイマーを開始</button>
+  <span class="result" id="timerResult"></span>
+</div>
 <div class="stats" id="stats"></div>
 <div class="legend">
   <span><i style="background:var(--surface)"></i>基礎語</span>
@@ -723,6 +787,35 @@ $("reader").addEventListener("click", e => {
 $("reader").addEventListener("keydown", e => {
   const el = e.target.closest(".w");
   if (el && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); toggleWord(el.dataset.lemma, el.dataset.form); }
+});
+$("focusUnknown").addEventListener("click", () => {
+  const on = $("reader").classList.toggle("focus");
+  $("focusUnknown").setAttribute("aria-pressed", on);
+});
+let timer = {start:0, handle:0};
+function fmtClock(sec){
+  const m = Math.floor(sec/60), r = Math.floor(sec%60);
+  return m + ":" + String(r).padStart(2,"0");
+}
+$("timerBtn").addEventListener("click", () => {
+  if (!timer.start) {
+    timer.start = Date.now();
+    $("timerResult").textContent = "";
+    $("timerBtn").textContent = "読み終わった";
+    timer.handle = setInterval(() => {
+      $("timerClock").textContent = fmtClock((Date.now()-timer.start)/1000);
+    }, 250);
+    return;
+  }
+  clearInterval(timer.handle);
+  const sec = (Date.now()-timer.start)/1000;
+  timer.start = 0;
+  $("timerBtn").textContent = "読解タイマーを開始";
+  $("timerClock").textContent = fmtClock(sec);
+  const words = coverage(state.text, state.known).total;
+  $("timerResult").textContent = words && sec >= 5
+    ? `${words}語を ${fmtClock(sec)} で読了 ・ ${Math.round(words/(sec/60))} wpm`
+    : "本文を表示してから測ると、語数と wpm が出ます";
 });
 $("sort").addEventListener("change", e => { state.sort = e.target.value; renderCards(); });
 $("exportCsv").addEventListener("click", () => {
